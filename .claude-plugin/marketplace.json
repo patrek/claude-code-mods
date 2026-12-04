@@ -151,8 +151,8 @@
     },
     {
       "name": "now-playing",
-      "description": "What Spotify is playing, one line above the prompt: track, progress and the lyric being sung, with ⏮ ⏸ ⏭ buttons. /music controls it too. macOS.",
-      "version": "0.1.2",
+      "description": "What Spotify is playing, one line above the prompt: track, progress and the lyric being sung, with ⏮ ⏸ ⏭ buttons. /music controls it too. macOS and Linux.",
+      "version": "0.2.0",
       "source": "./mods/now-playing",
       "category": "For fun",
       "tags": [

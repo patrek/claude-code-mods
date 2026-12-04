@@ -1,16 +1,25 @@
 import { describe, expect, mock, test } from 'claude-code/testing'
 
-import { actionOf, bar, clock, isRtl, lyricAt, parseLrc, parseTrack, pickSynced, positionAt, resetBandOrder } from '../hooks/register'
+import type { Track } from '../types'
+
+import { playerFor } from '../hooks/player'
+import { actionOf, bar, clock, isRtl, lyricAt, parseLrc, pickSynced, positionAt, resetBandOrder } from '../hooks/register'
 
 const BAND = { component: 'AbovePrompt', props: { hasSurvey: false, isWorking: false, maxRows: 10, bodyColumns: 160 } }
 // A made-up track, as osascript prints it.
 const PLAYING = 'playing\nspotify:track:demo1\nPaper Lanterns\nThe Night Owls\nCity Lights\n200000\n61,5\n'
+// The same track, as playerctl prints it on Linux: an MPRIS track id, microseconds.
+const PLAYING_LINUX = 'playing\n/com/spotify/track/demo1\nPaper Lanterns\nThe Night Owls\nCity Lights\n200000000\n61500000\n'
+const NO_PLAYER = { exitCode: 1, stdout: '', stderr: 'No players found\n' }
+const MAC = playerFor('Darwin')!
+const LINUX = playerFor('Linux')!
+const parsed = (out: string) => MAC.parse({ exitCode: 0, stdout: out, stderr: '' }, 1_000)
 const LRC = '[00:58.00] Hold the light up high\n[01:02.50] Paper lanterns in the sky\n[01:10.00]\n'
 
 const settle = () => new Promise(done => (globalThis as any).setTimeout(done, 20)) // the first poll runs in the background
 
-// Stands for the engine beneath the mod: a Spotify that answers osascript, and LRCLIB.
-function engine(on: any, spotify: { out: string; isRunning?: boolean; os?: string }, files: Record<string, string> = {}, beneath?: unknown) {
+// Stands for the engine beneath the mod: a Spotify that answers osascript (macOS) or playerctl (Linux), and LRCLIB.
+function engine(on: any, spotify: { out: string; isRunning?: boolean; os?: string; hasPlayerctl?: boolean }, files: Record<string, string> = {}, beneath?: unknown) {
   const runs: string[][] = []
   const urls: string[] = []
   const commands: string[] = []
@@ -25,6 +34,15 @@ function engine(on: any, spotify: { out: string; isRunning?: boolean; os?: strin
     if (argv[0] === 'uname') return { value: { exitCode: 0, stdout: `${spotify.os ?? 'Darwin'}\n`, stderr: '' } }
     runs.push(argv)
     if (argv[0] === 'pgrep') return { value: { exitCode: spotify.isRunning === false ? 1 : 0, stdout: '', stderr: '' } }
+    if (argv[0] === 'playerctl') {
+      if (spotify.hasPlayerctl === false) throw new Error('spawn playerctl ENOENT')
+      if (argv[1] === '--version') return { value: { exitCode: 0, stdout: 'v2.4.1\n', stderr: '' } }
+      if (spotify.isRunning === false) return { value: NO_PLAYER }
+      const verb = argv[2]
+      if (verb === 'play-pause') spotify.out = spotify.out.replace(/^(playing|paused)/, s => (s === 'playing' ? 'paused' : 'playing'))
+      if (verb === 'metadata') return { value: { exitCode: 0, stdout: spotify.out, stderr: '' } }
+      return { value: { exitCode: 0, stdout: '', stderr: '' } }
+    }
     const script = argv[2] ?? ''
     if (spotify.isRunning === false) return { value: { exitCode: 0, stdout: 'closed\n', stderr: '' } }
     if (/to playpause/.test(script)) spotify.out = spotify.out.replace(/^(playing|paused)/, s => (s === 'playing' ? 'paused' : 'playing'))
@@ -42,11 +60,21 @@ function engine(on: any, spotify: { out: string; isRunning?: boolean; os?: strin
 
 describe('now-playing', () => {
   test('helpers', () => {
-    const t = parseTrack(PLAYING, 1_000)!
+    const t = parsed(PLAYING) as Track
     expect(t).toEqual({ state: 'playing', id: 'spotify:track:demo1', name: 'Paper Lanterns', artist: 'The Night Owls', album: 'City Lights', duration: 200, position: 61.5, at: 1_000 })
-    expect(parseTrack('closed\n', 0)).toBeNull()
-    expect(parseTrack('stopped\n', 0)).toBeNull()
-    expect(parseTrack(PLAYING.replace('61,5', '61.5'), 0)?.position).toBe(61.5) // either decimal mark
+    expect(parsed('closed\n')).toBe('none')
+    expect(parsed('stopped\n')).toBe('none')
+    expect((parsed(PLAYING.replace('61,5', '61.5')) as Track).position).toBe(61.5) // either decimal mark
+    expect(MAC.parse({ exitCode: 1, stdout: '', stderr: 'boom' }, 0)).toBe('unknown') // a failed read keeps the line
+
+    // Linux: the same track from playerctl, in microseconds
+    expect(LINUX.parse({ exitCode: 0, stdout: PLAYING_LINUX, stderr: '' }, 1_000)).toEqual({ ...t, id: '/com/spotify/track/demo1' })
+    expect(LINUX.parse({ exitCode: 0, stdout: 'stopped\n\n\n\n\n\n\n', stderr: '' }, 0)).toBe('none')
+    expect(LINUX.parse(NO_PLAYER, 0)).toBe('none') // Spotify closed
+    expect(LINUX.parse({ exitCode: 1, stdout: '', stderr: 'Could not connect' }, 0)).toBe('unknown')
+    expect(LINUX.control('toggle')).toEqual(['playerctl', '--player=spotify', 'play-pause'])
+    expect(LINUX.sent(NO_PLAYER)).toBe('closed')
+    expect(playerFor('FreeBSD')).toBeUndefined()
 
     expect(positionAt(t, 3_000)).toBe(63.5) // moves on with the clock while playing
     expect(positionAt({ ...t, state: 'paused' }, 9_000)).toBe(61.5)
@@ -185,9 +213,53 @@ describe('now-playing', () => {
     await band.unmount()
   })
 
-  test('off macOS: no command, nothing runs, no line', async ($, on) => {
+  test('Linux: draws the track playerctl reads, and the buttons drive playerctl', async ($, on) => {
+    mock.clock(on, { now: 1_000_000 })
+    const e = engine(on, { out: PLAYING_LINUX, os: 'Linux' })
+    await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' } as any)
+    await settle()
+    expect(e.commands).toEqual(['music'])
+    const band = await $.ui.mount({ plugin: 'now-playing', surface: 'terminal', ...BAND } as any)
+    expect(await band.find({ type: 'Text', text: ' Paper Lanterns' })).toBeDefined()
+    expect(await band.find({ type: 'Text', text: ' 1:01/3:20' })).toBeDefined()
+    await band.press({ key: 'next' })
+    await band.press({ key: 'toggle' })
+    await settle()
+    expect(await band.find({ type: 'Text', text: '⏸' })).toBeDefined()
+    await band.press({ key: 'prev' })
+    await settle()
+    await band.unmount()
+    const verbs = e.runs.filter(a => a[0] === 'playerctl' && a[2] !== 'metadata' && a[1] !== '--version').map(a => a[2])
+    expect(verbs).toEqual(['next', 'play-pause', 'previous'])
+    expect(e.runs.some(a => a[0] === 'osascript')).toBe(false)
+  })
+
+  test('Linux, Spotify closed: no line, only pgrep, and /music never starts it', async ($, on) => {
     const clk = mock.clock(on, { now: 1_000_000 })
-    const e = engine(on, { out: PLAYING, os: 'Linux' })
+    const e = engine(on, { out: PLAYING_LINUX, os: 'Linux', isRunning: false })
+    await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' } as any)
+    await settle()
+    await clk.advance(12_000)
+    const band = await $.ui.mount({ plugin: 'now-playing', surface: 'terminal', ...BAND } as any)
+    expect(await band.find({ type: 'Text', text: /🎵|⏸/ })).toBeUndefined()
+    await band.unmount()
+    expect(e.runs.filter(a => a[1] !== '--version').every(a => a[0] === 'pgrep' && a[2] === 'spotify')).toBe(true)
+    expect((await $.command.run({ command: 'music', args: '' } as any)).text).toMatch(/^Spotify is not running/)
+  })
+
+  test('Linux without playerctl: /music says what to install, nothing polls', async ($, on) => {
+    const clk = mock.clock(on, { now: 1_000_000 })
+    const e = engine(on, { out: PLAYING_LINUX, os: 'Linux', hasPlayerctl: false })
+    await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' } as any)
+    await settle()
+    await clk.advance(12_000)
+    expect(e.runs).toEqual([['playerctl', '--version']])
+    expect((await $.command.run({ command: 'music', args: '' } as any)).text).toMatch(/needs playerctl/)
+  })
+
+  test('another OS: no command, nothing runs, no line', async ($, on) => {
+    const clk = mock.clock(on, { now: 1_000_000 })
+    const e = engine(on, { out: PLAYING, os: 'FreeBSD' })
     await $.session.start({ surface: 'terminal', isInteractive: true, cwd: '/work' } as any)
     await settle()
     await clk.advance(12_000)

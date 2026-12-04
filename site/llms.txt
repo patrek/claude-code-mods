@@ -53,6 +53,6 @@ Install: `npx claude-code-mods@latest` (tick the mods you want), or `claude plug
 
 ## For fun
 
-- [now-playing](https://hamzafer.github.io/claude-code-mods/mods/now-playing/): What Spotify is playing, one line above the prompt: track, progress and the lyric being sung, with ⏮ ⏸ ⏭ buttons. /music controls it too. macOS.
+- [now-playing](https://hamzafer.github.io/claude-code-mods/mods/now-playing/): What Spotify is playing, one line above the prompt: track, progress and the lyric being sung, with ⏮ ⏸ ⏭ buttons. /music controls it too. macOS and Linux.
 - [reels](https://hamzafer.github.io/claude-code-mods/mods/reels/): YouTube Shorts in a terminal pane: plays while Claude works, pauses when Claude is done.
 - [snake](https://hamzafer.github.io/claude-code-mods/mods/snake/): Snake in a pane while Claude works, paused when it's done. Opt-in, so nothing opens until /snake.

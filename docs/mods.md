@@ -56,7 +56,7 @@ These are built around my own tools and rules. Fork them and change the rules to
 | --- | --- | --- | --- |
 | 📱 | **reels** | YouTube Shorts while Claude works, pauses when it's done | `/reels` |
 | 🐍 | **snake** | Snake while Claude works | `/snake` |
-| 🎵 | **now-playing** | What Spotify is playing, with a progress bar, the lyric being sung, and ⏮ ⏸ ⏭ buttons. Needs macOS and the Spotify app | `/music` |
+| 🎵 | **now-playing** | What Spotify is playing, with a progress bar, the lyric being sung, and ⏮ ⏸ ⏭ buttons. Needs macOS, or Linux with playerctl, and the Spotify app | `/music` |
 
 ### 🎨 Themes (Desktop app)
 
@@ -478,7 +478,7 @@ Shows Spotify's current track and lyrics in Claude Code.
 
 ![now-playing: the Spotify track, progress, buttons and the lyric line in Claude Code](../images/now-playing.png)
 
-- **Needs** macOS and the Spotify desktop app. It reads Spotify through AppleScript, so there is nothing to log in to
+- **Needs** the Spotify desktop app, on macOS or on Linux with [playerctl](https://github.com/altdesktop/playerctl). It reads Spotify through AppleScript on macOS and MPRIS on Linux, so there is nothing to log in to
 - One line: `🎵 Track · Artist  ━━━━━━────── 1:51/3:14 · ♪ the lyric being sung`
 - Paused, the line dims to the track and artist. Spotify closed, the line goes away. The mod never opens Spotify
 - **Controls:** click ⏮ ⏸ ⏭ at the end of the line (Claude Code in fullscreen). Or press ctrl+x then Tab to reach the line, then `b` previous, `p` play or pause, `n` next, and Esc to go back. `/music`, `/music next` and `/music prev` work from the prompt anywhere
@@ -486,8 +486,8 @@ Shows Spotify's current track and lyrics in Claude Code.
 - On a narrow window the time is cut first, then the progress bar. The buttons stay
 - Terminals can't draw right-to-left scripts (Urdu, Arabic, Persian, Hebrew) properly, so for those songs it looks for romanized lyrics instead. If there are none, the lyric line stays hidden
 - **Without the keys**: `/music` plays or pauses, `/music next` and `/music prev` skip
-- The first time, macOS asks once to let your terminal control Spotify (Automation). Allow it, or the line stays empty. To change it later: System Settings, Privacy & Security, Automation
-- On Linux and Windows it does nothing: no line, no command, nothing runs
+- On macOS, the first time, macOS asks once to let your terminal control Spotify (Automation). Allow it, or the line stays empty. To change it later: System Settings, Privacy & Security, Automation
+- On Linux without playerctl, `/music` says what to install and nothing polls. On Windows it does nothing: no line, no command, nothing runs
 - It checks Spotify every 3 s while playing and every 5 s otherwise. The bar moves each second in between. When Spotify is closed it only runs a quick `pgrep`
 - **Privacy:** for lyrics it sends the track, artist and album names to [LRCLIB](https://lrclib.net), once per track. Turn lyrics off in `/config` (now-playing) and nothing is sent. Songs without synced lyrics show no lyric
 

@@ -1,6 +1,6 @@
 export type Track = {
   state: 'playing' | 'paused'
-  id: string // Spotify's track URI
+  id: string // the player's id for the track: a Spotify URI on macOS, an MPRIS track id on Linux
   name: string
   artist: string
   album: string

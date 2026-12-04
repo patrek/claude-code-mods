@@ -76,7 +76,7 @@ Full descriptions, commands and setup notes are in [docs/mods.md](docs/mods.md).
 ### For fun (opt-in)
 - 📱 [**reels**](docs/mods.md#-reels-and-snake): Shorts while Claude works
 - 🐍 [**snake**](docs/mods.md#-reels-and-snake): Snake while Claude works
-- 🎵 [**now-playing**](docs/mods.md#-now-playing): Spotify and its lyrics (needs macOS)
+- 🎵 [**now-playing**](docs/mods.md#-now-playing): Spotify and its lyrics (macOS or Linux)
 
 ### Themes (Desktop app)
 Most themes have two scenes, one while Claude works and one when it needs you; [**akatsuki-night**](docs/mods.md#-akatsuki-night) has one.
